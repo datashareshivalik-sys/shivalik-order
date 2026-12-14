@@ -588,21 +588,6 @@
         .currency-prefix { position: absolute; left: 14px; font-weight: 700; font-size: 15px; color: var(--text-secondary); pointer-events: none; }
         .currency-wrap .input-control { padding-left: 32px; font-weight: 700; font-size: 15px; }
 
-        .link-btn {
-            background: transparent;
-            border: none;
-            color: var(--brand-primary);
-            font-size: 12px;
-            font-weight: 600;
-            cursor: pointer;
-            padding: 4px 8px;
-            border-radius: 6px;
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-        }
-        .link-btn:hover { background: var(--brand-soft); }
-
         .badge {
             display: inline-flex;
             align-items: center;
@@ -938,13 +923,10 @@
 
                         <!-- STEP 2: Party / Dealer Name -->
                         <div class="field-group">
-                            <div class="label-row">
-                                <label id="partyFieldLabel" class="field-label">
-                                    <span class="step-num">2</span>
-                                    Party / Dealer Name <span class="req">*</span>
-                                </label>
-                                <button type="button" id="openNewPartyBtn" class="link-btn">+ Add New Party</button>
-                            </div>
+                            <label id="partyFieldLabel" class="field-label">
+                                <span class="step-num">2</span>
+                                Party / Dealer Name <span class="req">*</span>
+                            </label>
 
                             <div id="partySearchSelect"></div>
 
@@ -1111,40 +1093,6 @@
                 </div>
             </section>
         </main>
-    </div>
-
-    <!-- MODAL: Add New Party -->
-    <div id="newPartyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="newPartyModalTitle">
-        <div class="modal-card">
-            <div class="modal-header">
-                <h3 id="newPartyModalTitle" class="modal-title">Add New Party / Dealer</h3>
-                <button type="button" id="closeNewPartyModalBtn" class="btn-icon-delete" aria-label="Close modal">✕</button>
-            </div>
-            <form id="newPartyForm" class="modal-body">
-                <div class="field-group">
-                    <label for="newPartyName" class="field-label">Party / Shop Name <span class="req">*</span></label>
-                    <input type="text" id="newPartyName" class="input-control" required placeholder="e.g., Rawat Mobile Point">
-                </div>
-                <div class="grid-2">
-                    <div class="field-group">
-                        <label class="field-label">Group</label>
-                        <div id="newPartyGroupSearchSelect"></div>
-                    </div>
-                    <div class="field-group">
-                        <label for="newPartyPriceCat" class="field-label">Price Category</label>
-                        <input type="text" id="newPartyPriceCat" class="input-control" placeholder="e.g., A or B" maxlength="2">
-                    </div>
-                </div>
-                <div class="field-group">
-                    <label for="newPartyEmail" class="field-label">Party Email (Optional)</label>
-                    <input type="email" id="newPartyEmail" class="input-control" placeholder="dealer@example.com">
-                </div>
-                <div class="modal-actions">
-                    <button type="button" id="cancelNewPartyBtn" class="btn btn-sm btn-outline">Cancel</button>
-                    <button type="submit" class="btn btn-sm btn-primary" style="width:auto; min-height:38px;">Save & Select</button>
-                </div>
-            </form>
-        </div>
     </div>
 
     <!-- MODAL: Confirmation Dialog -->
@@ -1509,12 +1457,6 @@
             const clearOrderBtn = document.getElementById('clearOrderBtn');
             const submitOrderBtn = document.getElementById('submitOrderBtn');
 
-            const newPartyModal = document.getElementById('newPartyModal');
-            const openNewPartyBtn = document.getElementById('openNewPartyBtn');
-            const closeNewPartyModalBtn = document.getElementById('closeNewPartyModalBtn');
-            const cancelNewPartyBtn = document.getElementById('cancelNewPartyBtn');
-            const newPartyForm = document.getElementById('newPartyForm');
-
             const confirmModal = document.getElementById('confirmModal');
             const confirmModalTitle = document.getElementById('confirmModalTitle');
             const confirmModalMessage = document.getElementById('confirmModalMessage');
@@ -1798,19 +1740,6 @@
                 }
             });
 
-            const newPartyGroupDropdown = createSearchableDropdown(document.getElementById('newPartyGroupSearchSelect'), {
-                placeholder: 'Select Group',
-                searchPlaceholder: 'Search group...',
-                disabled: false
-            });
-            newPartyGroupDropdown.setOptions([
-                { value: 'Sundry Debtors', label: 'Sundry Debtors' },
-                { value: 'Retailer', label: 'Retailer' },
-                { value: 'Dealer', label: 'Dealer' },
-                { value: 'Distributor', label: 'Distributor' }
-            ]);
-            newPartyGroupDropdown.setValue('Sundry Debtors', false);
-
             function buildPartyOptions(selectedBrand = '') {
                 const brandLower = (selectedBrand || '').trim().toLowerCase();
                 const allowedBrands = getAllowedBrandsList();
@@ -1922,7 +1851,6 @@
                         const itemName = (r.ItemName || '').trim();
                         const brandName = normalizeBrand(r.Brand);
 
-                        // Skip items with blank ItemName or blank Brand so blank entries never appear in lists
                         if (!itemName || !brandName) return;
 
                         const groupName = (r.ItemGroup || 'General').trim();
@@ -2003,45 +1931,6 @@
 
             syncStatusBtn.addEventListener('click', loadLiveData);
 
-            // Add New Party Modal
-            openNewPartyBtn.addEventListener('click', () => {
-                newPartyForm.reset();
-                newPartyGroupDropdown.setValue('Sundry Debtors', false);
-                newPartyModal.classList.remove('hidden');
-                document.getElementById('newPartyName').focus();
-            });
-
-            [closeNewPartyModalBtn, cancelNewPartyBtn].forEach(btn => {
-                btn.addEventListener('click', () => newPartyModal.classList.add('hidden'));
-            });
-
-            newPartyForm.addEventListener('submit', (e) => {
-                e.preventDefault();
-                const name = document.getElementById('newPartyName').value.trim();
-                const group = newPartyGroupDropdown.getValue() || 'Sundry Debtors';
-                const priceCategory = document.getElementById('newPartyPriceCat').value.trim().toUpperCase();
-                const emailId = document.getElementById('newPartyEmail').value.trim();
-                if (!name) return;
-
-                const newParty = {
-                    id: 'NEW-' + Date.now(),
-                    name,
-                    alias: '',
-                    gstNo: '',
-                    emailId,
-                    brand: brandDropdown.getValue() || '',
-                    group,
-                    priceCategory,
-                    closingBalance: 0,
-                    drCr: 'Nil'
-                };
-                PARTIES.unshift(newParty);
-                partyDropdown.setOptions(buildPartyOptions(brandDropdown.getValue()), false);
-                partyDropdown.setValue(newParty.name, true);
-                newPartyModal.classList.add('hidden');
-                showToast(`Added "${name}" and selected.`, 'success');
-            });
-
             // =========================================================
             // 4. QUANTITY STEPPER & AUTO-CALCULATED / CUSTOM VALUE
             // =========================================================
@@ -2099,7 +1988,7 @@
                 const totalValue = parseFloat(valueInput.value);
 
                 if (!brand) { showToast('Please select a Brand.', 'error'); brandDropdown.focus(); return; }
-                if (!party) { showToast('Please select or add a Party Name.', 'error'); partyDropdown.focus(); return; }
+                if (!party) { showToast('Please select a Party Name.', 'error'); partyDropdown.focus(); return; }
                 if (!category) { showToast('Please select an Item Group.', 'error'); categoryDropdown.focus(); return; }
                 if (!itemId) { showToast('Please select an Item.', 'error'); itemDropdown.focus(); return; }
                 if (isNaN(qty) || qty <= 0) { showToast('Quantity must be at least 1.', 'error'); quantityInput.focus(); return; }
@@ -2323,7 +2212,7 @@
                 );
             });
 
-            // Restore session if already logged in during this browser tab session
+            // Restore session if already logged in on this device
             const savedUser = localStorage.getItem(SESSION_KEY);
             if (savedUser) {
                 try {
