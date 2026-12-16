@@ -1131,6 +1131,9 @@
         let PARTIES = [];
         let CATALOG_DATA = {};
         let selectedPartyObj = null;
+        let lastCbUpdated = "";
+        let lastImUpdated = "";
+        let loadedForUserId = "";
 
         function normalizeBrand(str) {
             const s = (str || '').trim();
@@ -1468,10 +1471,12 @@
             const confirmCancelBtn = document.getElementById('confirmCancelBtn');
             const confirmProceedBtn = document.getElementById('confirmProceedBtn');
 
-            const formattedOrderDate = new Date().toLocaleDateString('en-IN', {
-                day: '2-digit', month: 'short', year: 'numeric'
-            });
-            orderDateBadge.textContent = formattedOrderDate;
+            function getTodayFormatted() {
+                return new Date().toLocaleDateString('en-IN', {
+                    day: '2-digit', month: 'short', year: 'numeric'
+                });
+            }
+            orderDateBadge.textContent = getTodayFormatted();
 
             function formatINR(amount) {
                 return '₹' + Number(amount || 0).toLocaleString('en-IN', {
@@ -1538,6 +1543,7 @@
 
                 loggedInUserBadge.textContent = `👤 ${user.fullName}`;
                 ccEmailInput.value = (user.defaultCc || '').trim();
+                orderDateBadge.textContent = getTodayFormatted();
 
                 loginScreen.classList.add('hidden');
                 mainAppWrapper.classList.remove('hidden');
@@ -1553,10 +1559,18 @@
             logoutBtn.addEventListener('click', () => {
                 localStorage.removeItem(SESSION_KEY);
                 CURRENT_USER = null;
+                loadedForUserId = "";
                 orderItems = [];
                 selectedPartyObj = null;
                 orderCommentInput.value = '';
+                toEmailInput.value = '';
                 partyInfoBar.classList.add('hidden');
+                brandDropdown.setValue('', false);
+                partyDropdown.setValue('', false);
+                categoryDropdown.setValue('', false);
+                categoryDropdown.setOptions([]);
+                categoryDropdown.setDisabled(true, '-- Select Brand First --');
+                resetItemSelection('-- Select Category First --');
                 renderOrderSummary();
                 loginForm.reset();
                 loginPassword.type = 'password';
@@ -1812,124 +1826,149 @@
             }
 
             // =========================================================
-            // 3. FETCH & HYDRATE LIVE BUSY DATA FROM APPS SCRIPT
+            // 3. FETCH & HYDRATE LIVE BUSY DATA (1-CALL COMBINED SYNC)
             // =========================================================
-            async function fetchApiFile(fileKey) {
-                const url = `${API_CONFIG.BASE_URL}?file=${encodeURIComponent(fileKey)}&key=${encodeURIComponent(API_CONFIG.API_KEY)}`;
-                const res = await fetch(url);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const json = await res.json();
-                if (json.error) throw new Error(`${fileKey}: ${json.error}`);
-                return json;
-            }
-
             async function loadLiveData() {
                 syncStatusBtn.className = 'sync-pill loading';
                 syncStatusBtn.textContent = '⏳ Syncing Busy...';
-                brandDropdown.setDisabled(true, '-- Loading Brands --');
-                partyDropdown.setDisabled(true, 'Loading parties from Busy...');
+
+                const currentUid = CURRENT_USER ? CURRENT_USER.userId : '';
+                const isFirstLoad = PARTIES.length === 0;
+                const userChanged = loadedForUserId !== currentUid;
+
+                if (isFirstLoad) {
+                    brandDropdown.setDisabled(true, '-- Loading Brands --');
+                    partyDropdown.setDisabled(true, 'Loading parties from Busy...');
+                }
 
                 try {
-                    const [partyRes, itemRes] = await Promise.all([
-                        fetchApiFile('closing_balance'),
-                        fetchApiFile('item_master')
-                    ]);
+                    const url = `${API_CONFIG.BASE_URL}?file=portal_data&key=${encodeURIComponent(API_CONFIG.API_KEY)}`
+                              + `&cbUpdated=${encodeURIComponent(lastCbUpdated)}`
+                              + `&imUpdated=${encodeURIComponent(lastImUpdated)}`;
+                    const res = await fetch(url);
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const json = await res.json();
+                    if (json.error) throw new Error(json.error);
 
-                    PARTIES = (partyRes.data || [])
-                        .filter(r => r.PartyName && r.PartyName.trim() !== '')
-                        .map((r, idx) => ({
-                            id: r.PartyAlias || ('P' + idx),
-                            name: r.PartyName.trim(),
-                            alias: (r.PartyAlias || '').trim(),
-                            gstNo: (r.GSTNo || '').trim(),
-                            emailId: (r.EmailId || r.Email || '').trim(),
-                            brand: normalizeBrand(r.Brand),
-                            group: (r.AccountGroup || 'Sundry Debtors').trim(),
-                            priceCategory: (r.PriceCategory || '').trim().toUpperCase(),
-                            closingBalance: parseFloat(r.ClosingBalance) || 0,
-                            drCr: (r.DrCr || 'Nil').trim()
-                        }));
+                    const partyRes = json.closing_balance || {};
+                    const itemRes = json.item_master || {};
 
-                    const rawCatalog = {};
-
-                    (itemRes.data || []).forEach(r => {
-                        const itemName = (r.ItemName || '').trim();
-                        const brandName = normalizeBrand(r.Brand);
-
-                        if (!itemName || !brandName) return;
-
-                        const groupName = (r.ItemGroup || 'General').trim();
-                        const cat = (r.Category || '').trim().toUpperCase();
-                        const price = parseFloat(r.PriceListRate) || 0;
-                        const alias = (r.ItemAlias || '').trim();
-
-                        if (!rawCatalog[brandName]) rawCatalog[brandName] = {};
-                        if (!rawCatalog[brandName][groupName]) rawCatalog[brandName][groupName] = {};
-                        if (!rawCatalog[brandName][groupName][itemName]) {
-                            rawCatalog[brandName][groupName][itemName] = {
-                                id: alias || itemName,
-                                name: itemName,
-                                alias: alias,
-                                defaultRate: price,
-                                prices: {}
-                            };
+                    // Guard against temporary empty/failed 5-minute Busy exports
+                    if (!partyRes.unchanged && (!partyRes.data || partyRes.data.length === 0)) {
+                        if (PARTIES.length > 0) {
+                            showToast('Busy party export is updating — keeping previous list.', 'info');
+                        } else {
+                            throw new Error('ClosingBalance CSV is empty. Retry in a minute.');
                         }
-                        if (cat) {
-                            rawCatalog[brandName][groupName][itemName].prices[cat] = price;
-                        }
-                        if (price > 0 && rawCatalog[brandName][groupName][itemName].defaultRate === 0) {
-                            rawCatalog[brandName][groupName][itemName].defaultRate = price;
-                        }
-                    });
+                    } else if (!partyRes.unchanged) {
+                        lastCbUpdated = partyRes.lastUpdated || '';
+                        PARTIES = partyRes.data
+                            .filter(r => r.PartyName && r.PartyName.trim() !== '')
+                            .map((r, idx) => ({
+                                id: r.PartyAlias || ('P' + idx),
+                                name: r.PartyName.trim(),
+                                alias: (r.PartyAlias || '').trim(),
+                                gstNo: (r.GSTNo || '').trim(),
+                                emailId: (r.EmailId || r.Email || '').trim(),
+                                brand: normalizeBrand(r.Brand),
+                                group: (r.AccountGroup || 'Sundry Debtors').trim(),
+                                priceCategory: (r.PriceCategory || '').trim().toUpperCase(),
+                                closingBalance: parseFloat(r.ClosingBalance) || 0,
+                                drCr: (r.DrCr || 'Nil').trim()
+                            }));
+                    }
 
-                    CATALOG_DATA = {};
-                    let totalItems = 0;
+                    if (!itemRes.unchanged && (!itemRes.data || itemRes.data.length === 0)) {
+                        if (Object.keys(CATALOG_DATA).length > 0) {
+                            showToast('Busy item export is updating — keeping previous catalog.', 'info');
+                        } else {
+                            throw new Error('ItemMaster CSV is empty. Retry in a minute.');
+                        }
+                    } else if (!itemRes.unchanged) {
+                        lastImUpdated = itemRes.lastUpdated || '';
+                        const rawCatalog = {};
 
-                    Object.keys(rawCatalog).sort().forEach(brand => {
-                        CATALOG_DATA[brand] = {};
-                        Object.keys(rawCatalog[brand]).sort().forEach(grp => {
-                            const sortedItems = Object.values(rawCatalog[brand][grp])
-                                .sort((a, b) => a.name.localeCompare(b.name));
-                            CATALOG_DATA[brand][grp] = sortedItems;
-                            totalItems += sortedItems.length;
+                        itemRes.data.forEach(r => {
+                            const itemName = (r.ItemName || '').trim();
+                            const brandName = normalizeBrand(r.Brand);
+                            if (!itemName || !brandName) return;
+
+                            const groupName = (r.ItemGroup || 'General').trim();
+                            const cat = (r.Category || '').trim().toUpperCase();
+                            const price = parseFloat(r.PriceListRate) || 0;
+                            const alias = (r.ItemAlias || '').trim();
+
+                            if (!rawCatalog[brandName]) rawCatalog[brandName] = {};
+                            if (!rawCatalog[brandName][groupName]) rawCatalog[brandName][groupName] = {};
+                            if (!rawCatalog[brandName][groupName][itemName]) {
+                                rawCatalog[brandName][groupName][itemName] = {
+                                    id: alias || itemName,
+                                    name: itemName,
+                                    alias: alias,
+                                    defaultRate: price,
+                                    prices: {}
+                                };
+                            }
+                            if (cat) rawCatalog[brandName][groupName][itemName].prices[cat] = price;
+                            if (price > 0 && rawCatalog[brandName][groupName][itemName].defaultRate === 0) {
+                                rawCatalog[brandName][groupName][itemName].defaultRate = price;
+                            }
                         });
-                    });
 
-                    let brandKeys = Object.keys(CATALOG_DATA);
-                    const allowedBrands = getAllowedBrandsList();
-                    if (allowedBrands.length > 0) {
-                        brandKeys = brandKeys.filter(b => allowedBrands.includes(b.toLowerCase()));
+                        CATALOG_DATA = {};
+                        Object.keys(rawCatalog).sort().forEach(brand => {
+                            CATALOG_DATA[brand] = {};
+                            Object.keys(rawCatalog[brand]).sort().forEach(grp => {
+                                CATALOG_DATA[brand][grp] = Object.values(rawCatalog[brand][grp])
+                                    .sort((a, b) => a.name.localeCompare(b.name));
+                            });
+                        });
                     }
 
-                    const brandOptions = brandKeys.map(b => ({
-                        value: b,
-                        label: b
-                    }));
+                    // Rebuild dropdowns on first load, user switch, or whenever CSV data changed
+                    if (isFirstLoad || userChanged || !itemRes.unchanged || !partyRes.unchanged) {
+                        let brandKeys = Object.keys(CATALOG_DATA);
+                        const allowedBrands = getAllowedBrandsList();
+                        if (allowedBrands.length > 0) {
+                            brandKeys = brandKeys.filter(b => allowedBrands.includes(b.toLowerCase()));
+                        }
 
-                    brandDropdown.setOptions(brandOptions);
-                    brandDropdown.setDisabled(
-                        brandOptions.length === 0,
-                        brandOptions.length ? '-- Select Brand --' : '-- No Brands Found --'
-                    );
+                        let totalItems = 0;
+                        brandKeys.forEach(b => Object.values(CATALOG_DATA[b]).forEach(arr => totalItems += arr.length));
 
-                    const initialParties = buildPartyOptions('');
-                    partyDropdown.setOptions(initialParties, true);
-                    partyDropdown.setDisabled(false, `Search ${initialParties.length} dealers / parties...`);
+                        const brandOptions = brandKeys.map(b => ({ value: b, label: b }));
+                        if (userChanged) brandDropdown.setValue('', false);
+                        brandDropdown.setOptions(brandOptions, !isFirstLoad && !userChanged);
+                        brandDropdown.setDisabled(
+                            brandOptions.length === 0,
+                            brandOptions.length ? '-- Select Brand --' : '-- No Brands Found --'
+                        );
 
-                    if (brandOptions.length === 1) {
-                        brandDropdown.setValue(brandOptions[0].value, true);
+                        const currentBrand = brandDropdown.getValue();
+                        const partyOpts = buildPartyOptions(currentBrand);
+                        if (userChanged) partyDropdown.setValue('', false);
+                        partyDropdown.setOptions(partyOpts, !userChanged);
+                        partyDropdown.setDisabled(false, `Search ${partyOpts.length} dealers / parties...`);
+
+                        if ((isFirstLoad || userChanged) && brandOptions.length === 1) {
+                            brandDropdown.setValue(brandOptions[0].value, true);
+                        }
+
+                        loadedForUserId = currentUid;
+                        catalogMetaText.textContent = `${brandKeys.length} ${brandKeys.length === 1 ? 'Brand' : 'Brands'} • ${PARTIES.length} Parties • ${totalItems} Items loaded`;
                     }
 
-                    catalogMetaText.textContent = `${brandKeys.length} ${brandKeys.length === 1 ? 'Brand' : 'Brands'} • ${PARTIES.length} Parties • ${totalItems} Items loaded`;
                     syncStatusBtn.className = 'sync-pill';
                     syncStatusBtn.textContent = '✓ Live Synced';
                 } catch (err) {
                     console.error(err);
                     syncStatusBtn.className = 'sync-pill error';
                     syncStatusBtn.textContent = '✕ Sync Failed (Retry)';
-                    catalogMetaText.textContent = err.message;
-                    brandDropdown.setDisabled(true, 'Sync failed');
-                    partyDropdown.setDisabled(true, 'Sync failed — click Retry above');
+                    if (isFirstLoad) {
+                        catalogMetaText.textContent = err.message;
+                        brandDropdown.setDisabled(true, 'Sync failed');
+                        partyDropdown.setDisabled(true, 'Sync failed — click Retry above');
+                    }
                     showToast(`Sync error: ${err.message}`, 'error');
                 }
             }
@@ -2160,16 +2199,17 @@
                     'Confirm & Submit',
                     false,
                     async () => {
-                        const orderId = 'ORD-' + Math.floor(100000 + Math.random() * 900000);
                         const firstItem = orderItems[0];
                         const closingBalance = firstItem.closingBalance || (selectedPartyObj
                             ? `${formatINR(selectedPartyObj.closingBalance)} ${selectedPartyObj.drCr}`
                             : '₹0.00 Nil');
+                        const currentOrderDate = getTodayFormatted();
+                        orderDateBadge.textContent = currentOrderDate;
 
                         const payload = {
                             key: API_CONFIG.API_KEY,
-                            orderId,
-                            orderDate: formattedOrderDate,
+                            userId: CURRENT_USER ? CURRENT_USER.userId : '',
+                            orderDate: currentOrderDate,
                             bookedBy: CURRENT_USER ? CURRENT_USER.fullName : '',
                             salespersonEmail: CURRENT_USER ? CURRENT_USER.email : '',
                             partyName: firstItem.party,
@@ -2199,13 +2239,19 @@
                             const result = await res.json();
                             if (result.error) throw new Error(result.error);
 
+                            const savedOrderId = result.orderId || 'Saved';
                             orderItems = [];
                             orderCommentInput.value = '';
                             renderOrderSummary();
-                            showToast(
-                                `Order ${orderId} saved to Google Sheet${result.emailSent ? ' & emailed!' : '!'}`,
-                                'success'
-                            );
+
+                            if (result.emailError) {
+                                showToast(`Order ${savedOrderId} saved, but email failed: ${result.emailError}`, 'error');
+                            } else {
+                                showToast(
+                                    `Order ${savedOrderId} saved to Google Sheet${result.emailSent ? ' & emailed!' : '!'}`,
+                                    'success'
+                                );
+                            }
                         } catch (err) {
                             console.error(err);
                             showToast(`Failed to submit order: ${err.message}`, 'error');
