@@ -360,10 +360,15 @@
             box-shadow: 0 0 0 3px var(--brand-ring);
         }
 
-        .select-control:disabled, .input-control:disabled {
+        .select-control:disabled, .input-control:disabled, .input-control[readonly] {
             background-color: var(--bg-input-disabled);
             color: var(--text-muted);
             cursor: not-allowed;
+        }
+
+        .input-control[readonly]:focus {
+            border-color: var(--border-strong);
+            box-shadow: none;
         }
 
         /* =========================================================
@@ -1063,7 +1068,7 @@
                         <label for="toEmailInput" class="field-label" style="font-size:12px;">
                             Party Email (To — from Busy)
                         </label>
-                        <input type="text" id="toEmailInput" class="input-control" placeholder="party@example.com">
+                        <input type="text" id="toEmailInput" class="input-control" placeholder="Auto-filled from Busy" readonly tabindex="-1">
                     </div>
                     <div class="field-group">
                         <label for="ccEmailInput" class="field-label" style="font-size:12px;">
