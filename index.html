@@ -11,6 +11,15 @@
     <meta name="apple-mobile-web-app-title" content="Shivalik Order">
     <link rel="apple-touch-icon" href="icon-512.png">
     <script>
+      window.__deferredInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        window.__deferredInstallPrompt = e;
+        if (typeof window.__showPwaInstallBanner === 'function') {
+          window.__showPwaInstallBanner();
+        }
+      });
+
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
       }
@@ -768,6 +777,78 @@
         .toast.error { background: var(--danger); }
         .toast.info { background: var(--brand-primary); }
 
+        /* PWA Install Popup Banner */
+        .pwa-install-banner {
+            position: fixed;
+            bottom: 16px;
+            left: 16px;
+            right: 16px;
+            max-width: 440px;
+            margin: 0 auto;
+            background: #0f172a;
+            color: #ffffff;
+            padding: 14px 16px;
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow-lg);
+            z-index: 70;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            animation: slideUp 0.25s ease-out;
+        }
+        .pwa-install-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+        .pwa-install-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            object-fit: cover;
+            background: #fff;
+            flex-shrink: 0;
+        }
+        .pwa-install-title {
+            font-size: 14px;
+            font-weight: 700;
+            line-height: 1.25;
+        }
+        .pwa-install-sub {
+            font-size: 12px;
+            color: #cbd5e1;
+            margin-top: 2px;
+        }
+        .pwa-install-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .pwa-install-btn {
+            background: var(--brand-primary);
+            color: #fff;
+            border: none;
+            padding: 8px 14px;
+            border-radius: var(--radius-sm);
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .pwa-install-btn:hover { background: var(--brand-hover); }
+        .pwa-dismiss-btn {
+            background: transparent;
+            color: #94a3b8;
+            border: none;
+            font-size: 20px;
+            line-height: 1;
+            cursor: pointer;
+            padding: 4px 6px;
+        }
+        .pwa-dismiss-btn:hover { color: #fff; }
+
         @keyframes slideUp {
             from { opacity: 0; transform: translateY(10px); }
             to { opacity: 1; transform: translateY(0); }
@@ -777,6 +858,21 @@
 <body>
 
     <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+    <!-- PWA Install Popup -->
+    <div id="pwaInstallBanner" class="pwa-install-banner hidden" role="dialog" aria-label="Install App">
+        <div class="pwa-install-left">
+            <img src="icon-512.png" alt="Shivalik Order" class="pwa-install-icon">
+            <div style="min-width:0;">
+                <div class="pwa-install-title">Install Shivalik Order</div>
+                <div id="pwaInstallSub" class="pwa-install-sub">Add to home screen for faster access.</div>
+            </div>
+        </div>
+        <div class="pwa-install-actions">
+            <button type="button" id="pwaInstallBtn" class="pwa-install-btn">Install</button>
+            <button type="button" id="pwaDismissBtn" class="pwa-dismiss-btn" aria-label="Close">×</button>
+        </div>
+    </div>
 
     <section id="loginScreen" class="login-screen">
         <div class="login-card">
@@ -1072,6 +1168,58 @@
     </div>
 
     <script>
+        // =========================================================
+        // PWA INSTALL POPUP CONTROLLER
+        // =========================================================
+        (function () {
+            const banner = document.getElementById('pwaInstallBanner');
+            const installBtn = document.getElementById('pwaInstallBtn');
+            const dismissBtn = document.getElementById('pwaDismissBtn');
+            const subEl = document.getElementById('pwaInstallSub');
+
+            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            if (isStandalone || !banner) return;
+
+            window.__showPwaInstallBanner = function () {
+                if (window.__deferredInstallPrompt) {
+                    banner.classList.remove('hidden');
+                }
+            };
+
+            // If beforeinstallprompt already fired before this script ran
+            if (window.__deferredInstallPrompt) {
+                banner.classList.remove('hidden');
+            }
+
+            installBtn.addEventListener('click', async () => {
+                const promptEvent = window.__deferredInstallPrompt;
+                if (!promptEvent) return;
+                promptEvent.prompt();
+                await promptEvent.userChoice;
+                window.__deferredInstallPrompt = null;
+                banner.classList.add('hidden');
+            });
+
+            dismissBtn.addEventListener('click', () => {
+                banner.classList.add('hidden');
+            });
+
+            window.addEventListener('appinstalled', () => {
+                banner.classList.add('hidden');
+                window.__deferredInstallPrompt = null;
+            });
+
+            // iPhone / iPad Safari fallback
+            const ua = window.navigator.userAgent || '';
+            const isIos = /iphone|ipad|ipod/i.test(ua);
+            const isSafari = /safari/i.test(ua) && !/crios|fxios|edgios/i.test(ua);
+            if (isIos && isSafari) {
+                subEl.textContent = 'Tap Share (↑) below, then "Add to Home Screen".';
+                installBtn.classList.add('hidden');
+                banner.classList.remove('hidden');
+            }
+        })();
+
         const API_CONFIG = {
             BASE_URL: "https://script.google.com/macros/s/AKfycbxSryqFjVKOTIwjKelFNhc3cLgVPEqKGZ8bKXEPajYcyulbSOJr9hY5BD7jnaNgOoqcQw/exec",
             API_KEY: "Ashish123",
