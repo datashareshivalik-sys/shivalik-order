@@ -73,7 +73,14 @@
         button, input, select { font-family: inherit; }
         .hidden { display: none !important; }
 
-        .login-logo-wrap { display: flex; align-items: center; justify-content: center; padding: 4px 8px; margin-bottom: 2px; }
+        .login-logo-wrap {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px 8px;
+            margin-bottom: 2px;
+        }
+
         .login-logo-svg { height: 36px; width: auto; max-width: 230px; display: block; }
         .login-logo-img { max-height: 42px; max-width: 230px; width: auto; height: auto; object-fit: contain; }
         .header-logo-svg { height: 24px; width: auto; max-width: 155px; display: block; flex-shrink: 0; }
@@ -324,11 +331,25 @@
         .toast.error { background: var(--danger); }
         .toast.info { background: var(--brand-primary); }
 
+        /* PWA Install Popup Banner */
         .pwa-install-banner {
-            position: fixed; bottom: 16px; left: 16px; right: 16px; max-width: 440px; margin: 0 auto;
-            background: #0f172a; color: #ffffff; padding: 14px 16px; border-radius: var(--radius-lg);
-            box-shadow: var(--shadow-lg); z-index: 70; display: flex; align-items: center;
-            justify-content: space-between; gap: 12px; animation: slideUp 0.25s ease-out;
+            position: fixed;
+            bottom: 16px;
+            left: 16px;
+            right: 16px;
+            max-width: 440px;
+            margin: 0 auto;
+            background: #0f172a;
+            color: #ffffff;
+            padding: 14px 16px;
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow-lg);
+            z-index: 70;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            animation: slideUp 0.25s ease-out;
         }
         .pwa-install-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
         .pwa-install-icon { width: 38px; height: 38px; border-radius: 10px; object-fit: cover; background: #fff; flex-shrink: 0; }
@@ -353,6 +374,7 @@
 
     <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
+    <!-- PWA Install Popup -->
     <div id="pwaInstallBanner" class="pwa-install-banner hidden" role="dialog" aria-label="Install App">
         <div class="pwa-install-left">
             <img src="icon-512.png" alt="Shivalik Order" class="pwa-install-icon">
@@ -665,6 +687,9 @@
     </div>
 
     <script>
+        // =========================================================
+        // PWA INSTALL POPUP CONTROLLER
+        // =========================================================
         (function () {
             const banner = document.getElementById('pwaInstallBanner');
             const installBtn = document.getElementById('pwaInstallBtn');
@@ -722,8 +747,8 @@
         let CURRENT_USER = null;
         let PARTIES = [];
         let CATALOG_DATA = {};
-        let PARTY_SALESPERSON_MAP = {};
-        let PARTY_GODOWN_MAP = {};
+        let PARTY_SALESPERSON_MAP = {}; // { partyNameLower: [salespersons] }
+        let PARTY_GODOWN_MAP = {};      // { partyNameLower: [godowns] }
         let selectedPartyObj = null;
         let lastCbUpdated = "";
         let lastImUpdated = "";
@@ -739,7 +764,13 @@
             "effectivedate",
             "category",
             "pricelistrate",
-            "gstrate"
+            "gstrate",
+            "gst_rate",
+            "gst rate",
+            "gst%",
+            "gst",
+            "taxrate",
+            "taxcategory"
         ]);
 
         function normalizeBrand(str) {
@@ -1124,6 +1155,9 @@
                 confirmCallback = null;
             });
 
+            // =========================================================
+            // SALESPERSON & GODOWN MAPPING HELPERS (STRICTLY BY PartyName)
+            // =========================================================
             function hasUnrestrictedBrandAccess() {
                 return !CURRENT_USER ||
                     !CURRENT_USER.assignedBrand ||
@@ -1183,6 +1217,9 @@
                 return parts.join(' | ');
             }
 
+            // =========================================================
+            // AUTHENTICATION & SESSION HANDLERS (localStorage)
+            // =========================================================
             function enterApp(user) {
                 CURRENT_USER = user;
                 localStorage.setItem(SESSION_KEY, JSON.stringify(user));
@@ -1274,6 +1311,9 @@
                 return item.defaultRate || 0;
             }
 
+            // =========================================================
+            // SEARCHABLE DROPDOWNS
+            // =========================================================
             const brandDropdown = createSearchableDropdown(document.getElementById('brandSearchSelect'), {
                 placeholder: '-- Loading Brands --',
                 searchPlaceholder: 'Search brand...',
@@ -1359,6 +1399,7 @@
                     }
                     partyInfoBar.classList.remove('hidden');
 
+                    // Refresh item dropdown rates & godown-wise stock for this party
                     if (brandDropdown.getValue() && categoryDropdown.getValue()) {
                         const prevItemId = itemDropdown.getValue();
                         populateItemDropdownOptions(true);
@@ -1500,6 +1541,9 @@
                 valueInput.value = '';
             }
 
+            // =========================================================
+            // 1-CALL COMBINED SYNC (ClosingBalance + ItemMaster + Party_Mapping)
+            // =========================================================
             async function loadLiveData() {
                 syncStatusBtn.className = 'sync-pill loading';
                 syncStatusBtn.textContent = '⏳ Syncing Busy...';
@@ -1578,7 +1622,7 @@
                                     name: itemName,
                                     alias: alias,
                                     defaultRate: 0,
-                                    gstRate: 0,
+                                    gstRate: 18,
                                     prices: {},
                                     godownStock: {}
                                 };
@@ -1586,12 +1630,19 @@
 
                             const itemObj = rawCatalog[brandName][groupName][itemName];
 
-                            const rawGst = r.GSTRate !== undefined ? r.GSTRate : (r.GstRate !== undefined ? r.GstRate : r.GST);
-                            const parsedGst = parseFloat(String(rawGst ?? '').replace('%', '').trim());
-                            if (!isNaN(parsedGst)) {
-                                itemObj.gstRate = parsedGst;
+                            // Read GSTRate flexibly (handles 18, 18%, GST 18%, GST@18%, 0, etc.)
+                            const gstColKey = Object.keys(r).find(k => {
+                                const clean = String(k || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+                                return clean === 'gstrate' || clean === 'gst' || clean === 'taxrate' || clean === 'taxcategory';
+                            });
+                            if (gstColKey !== undefined) {
+                                const match = String(r[gstColKey] ?? '').match(/\d+(\.\d+)?/);
+                                if (match) {
+                                    itemObj.gstRate = parseFloat(match[0]);
+                                }
                             }
 
+                            // 1. Support columnar Price_A, Price_B, Price_C, ...
                             Object.keys(r).forEach(col => {
                                 const colTrim = String(col || '').trim();
                                 const colLower = colTrim.toLowerCase();
@@ -1604,6 +1655,7 @@
                                         if (itemObj.defaultRate === 0) itemObj.defaultRate = val;
                                     }
                                 } else if (!NON_GODOWN_ITEM_COLS.has(colLower)) {
+                                    // Any other column is treated as a Godown stock column
                                     const qty = parseFloat(r[col]);
                                     itemObj.godownStock[colLower] = {
                                         label: colTrim,
@@ -1612,6 +1664,7 @@
                                 }
                             });
 
+                            // 2. Backward compatibility if row-wise Category + PriceListRate exists
                             const rowCat = (r.Category || '').trim().toUpperCase();
                             const rowPrice = parseFloat(r.PriceListRate) || 0;
                             if (rowCat && rowPrice > 0) {
@@ -1783,22 +1836,41 @@
                     ? `${formatINR(selectedPartyObj.closingBalance)} ${selectedPartyObj.drCr}`
                     : '₹0.00 Nil';
 
-                orderItems.push({
-                    uid: Date.now() + Math.random().toString(16).slice(2),
-                    party,
-                    partyAlias: selectedPartyObj ? selectedPartyObj.alias : '',
-                    gstNo: selectedPartyObj ? selectedPartyObj.gstNo : '',
-                    closingBalance: partyClosingBalance,
-                    brand,
-                    category,
-                    itemId,
-                    itemName,
-                    gstRate: (itemOpt && itemOpt.raw) ? (Number(itemOpt.raw.gstRate) || 0) : 0,
-                    qty,
-                    rate: totalValue / qty,
-                    value: totalValue,
-                    isCustomPrice
-                });
+                const existingItem = orderItems.find(row =>
+                    row.party.trim().toLowerCase() === party.toLowerCase() &&
+                    row.brand.trim().toLowerCase() === brand.toLowerCase() &&
+                    (
+                        (itemId && row.itemId && String(row.itemId).trim().toLowerCase() === String(itemId).trim().toLowerCase()) ||
+                        row.itemName.trim().toLowerCase() === itemName.trim().toLowerCase()
+                    )
+                );
+
+                let toastMsg = '';
+                if (existingItem) {
+                    existingItem.qty += qty;
+                    existingItem.value = +(existingItem.value + totalValue).toFixed(2);
+                    existingItem.rate = existingItem.value / existingItem.qty;
+                    if (isCustomPrice) existingItem.isCustomPrice = true;
+                    toastMsg = `Updated ${itemName} — Total Qty: ${existingItem.qty}`;
+                } else {
+                    orderItems.push({
+                        uid: Date.now() + Math.random().toString(16).slice(2),
+                        party,
+                        partyAlias: selectedPartyObj ? selectedPartyObj.alias : '',
+                        gstNo: selectedPartyObj ? selectedPartyObj.gstNo : '',
+                        closingBalance: partyClosingBalance,
+                        brand,
+                        category,
+                        itemId,
+                        itemName,
+                        gstRate: (itemOpt && itemOpt.raw && !isNaN(Number(itemOpt.raw.gstRate))) ? Number(itemOpt.raw.gstRate) : 18,
+                        qty,
+                        rate: totalValue / qty,
+                        value: totalValue,
+                        isCustomPrice
+                    });
+                    toastMsg = `Added ${qty} × ${itemName}`;
+                }
 
                 renderOrderSummary();
 
@@ -1811,7 +1883,7 @@
                 quantityInput.value = 1;
                 valueInput.value = '';
 
-                showToast(`Added ${qty} × ${itemName}`, 'success');
+                showToast(toastMsg, 'success');
             });
 
             function renderOrderSummary() {
