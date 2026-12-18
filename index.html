@@ -1192,17 +1192,22 @@
             function getItemGodownBreakdownText(item) {
                 if (!item || !item.godownStock || !selectedPartyObj) return '';
                 const mappedGodowns = getMappedGodownsForParty(selectedPartyObj);
-                if (mappedGodowns.length === 0) return '';
-
+            
+                if (mappedGodowns.length === 0) {
+                    const totalEntry = item.godownStock['totalstock'];
+                    return totalEntry ? `Total Stock: ${formatQty(totalEntry.qty)}` : '';
+                }
+            
                 const parts = mappedGodowns.map(gdName => {
                     const key = gdName.trim().toLowerCase();
                     const entry = item.godownStock[key];
                     const qty = entry ? entry.qty : 0;
                     return `${gdName}: ${formatQty(qty)}`;
                 });
-
+            
                 return parts.join(' | ');
             }
+
 
             // =========================================================
             // AUTHENTICATION & SESSION HANDLERS (sessionStorage)
