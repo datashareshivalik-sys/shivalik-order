@@ -515,6 +515,7 @@
                                     <strong id="partyBalanceText">₹0.00</strong>
                                 </div>
                                 <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                    <span id="partyCreditBadge" class="badge badge-brand hidden"></span>
                                     <span id="partyBrandBadge" class="badge badge-brand hidden"></span>
                                     <span id="partyEmailBadge" class="badge badge-rate hidden"></span>
                                     <span id="partyGroupBadge" class="badge badge-cat"></span>
@@ -1051,6 +1052,7 @@
 
             const partyInfoBar = document.getElementById('partyInfoBar');
             const partyBalanceText = document.getElementById('partyBalanceText');
+            const partyCreditBadge = document.getElementById('partyCreditBadge');
             const partyBrandBadge = document.getElementById('partyBrandBadge');
             const partyEmailBadge = document.getElementById('partyEmailBadge');
             const partyGroupBadge = document.getElementById('partyGroupBadge');
@@ -1192,25 +1194,24 @@
             function getItemGodownBreakdownText(item) {
                 if (!item || !item.godownStock || !selectedPartyObj) return '';
                 const mappedGodowns = getMappedGodownsForParty(selectedPartyObj);
-            
+
                 if (mappedGodowns.length === 0) {
                     const totalEntry = item.godownStock['totalstock'];
                     return totalEntry ? `Total Stock: ${formatQty(totalEntry.qty)}` : '';
                 }
-            
+
                 const parts = mappedGodowns.map(gdName => {
                     const key = gdName.trim().toLowerCase();
                     const entry = item.godownStock[key];
                     const qty = entry ? entry.qty : 0;
                     return `${gdName}: ${formatQty(qty)}`;
                 });
-            
+
                 return parts.join(' | ');
             }
 
-
             // =========================================================
-            // AUTHENTICATION & SESSION HANDLERS (sessionStorage)
+            // AUTHENTICATION & SESSION HANDLERS (localStorage)
             // =========================================================
             function enterApp(user) {
                 CURRENT_USER = user;
@@ -1240,6 +1241,7 @@
                 orderCommentInput.value = '';
                 toEmailInput.value = '';
                 partyInfoBar.classList.add('hidden');
+                partyCreditBadge.classList.add('hidden');
                 brandDropdown.setValue('', false);
                 partyDropdown.setValue('', false);
                 categoryDropdown.setValue('', false);
@@ -1348,6 +1350,7 @@
                     if (!opt || !opt.raw) {
                         selectedPartyObj = null;
                         partyInfoBar.classList.add('hidden');
+                        partyCreditBadge.classList.add('hidden');
                         itemStockBadge.classList.add('hidden');
                         return;
                     }
@@ -1357,6 +1360,13 @@
                     partyBalanceText.textContent = `${formatINR(party.closingBalance)} ${party.drCr}`;
                     partyBalanceText.style.color = party.drCr === 'Dr' ? 'var(--danger)' : 'var(--success)';
                     partyGroupBadge.textContent = party.group;
+
+                    if (party.creditLimit > 0) {
+                        partyCreditBadge.textContent = `Credit Limit: ${formatINR(party.creditLimit)}`;
+                        partyCreditBadge.classList.remove('hidden');
+                    } else {
+                        partyCreditBadge.classList.add('hidden');
+                    }
 
                     if (party.brand) {
                         partyBrandBadge.textContent = `Brand: ${party.brand}`;
@@ -1476,7 +1486,7 @@
                 return list.map(p => ({
                     value: p.name,
                     label: p.name,
-                    subLabel: `${p.brand ? `${p.brand} • ` : ''}${p.group}${p.priceCategory ? ` • Cat ${p.priceCategory}` : ''} • Bal: ${formatINR(p.closingBalance)} ${p.drCr}${p.emailId ? ` • ${p.emailId}` : ''}`,
+                    subLabel: `${p.brand ? `${p.brand} • ` : ''}${p.group}${p.priceCategory ? ` • Cat ${p.priceCategory}` : ''} • Bal: ${formatINR(p.closingBalance)} ${p.drCr}${p.creditLimit > 0 ? ` • Cr Limit: ${formatINR(p.creditLimit)}` : ''}${p.emailId ? ` • ${p.emailId}` : ''}`,
                     searchText: `${p.brand} ${p.alias} ${p.gstNo} ${p.group} ${p.priceCategory} ${p.emailId}`,
                     raw: p
                 }));
@@ -1574,7 +1584,8 @@
                                 group: (r.AccountGroup || 'Sundry Debtors').trim(),
                                 priceCategory: (r.PriceCategory || '').trim().toUpperCase(),
                                 closingBalance: parseFloat(r.ClosingBalance) || 0,
-                                drCr: (r.DrCr || 'Nil').trim()
+                                drCr: (r.DrCr || 'Nil').trim(),
+                                creditLimit: parseFloat(r.CreditLimit || r.CreditBalance || r.Credit_Limit || r.Credit_Balance) || 0
                             }));
                     }
 
@@ -1707,6 +1718,7 @@
                         if (userChanged) {
                             selectedPartyObj = null;
                             partyInfoBar.classList.add('hidden');
+                            partyCreditBadge.classList.add('hidden');
                             toEmailInput.value = '';
                             partyDropdown.setValue('', false);
                         }
