@@ -2057,6 +2057,14 @@
                             });
 
                             const result = await res.json();
+
+                            if (result.code === 'USER_INACTIVE') {
+                                localStorage.removeItem(SESSION_KEY);
+                                alert(result.error || 'Your account has been deactivated by admin.');
+                                window.location.reload();
+                                return;
+                            }
+
                             if (result.error) throw new Error(result.error);
 
                             const savedOrderId = result.orderId || 'Saved';
