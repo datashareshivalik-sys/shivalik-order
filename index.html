@@ -73,14 +73,7 @@
         button, input, select { font-family: inherit; }
         .hidden { display: none !important; }
 
-        .login-logo-wrap {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 4px 8px;
-            margin-bottom: 2px;
-        }
-
+        .login-logo-wrap { display: flex; align-items: center; justify-content: center; padding: 4px 8px; margin-bottom: 2px; }
         .login-logo-svg { height: 36px; width: auto; max-width: 230px; display: block; }
         .login-logo-img { max-height: 42px; max-width: 230px; width: auto; height: auto; object-fit: contain; }
         .header-logo-svg { height: 24px; width: auto; max-width: 155px; display: block; flex-shrink: 0; }
@@ -331,25 +324,11 @@
         .toast.error { background: var(--danger); }
         .toast.info { background: var(--brand-primary); }
 
-        /* PWA Install Popup Banner */
         .pwa-install-banner {
-            position: fixed;
-            bottom: 16px;
-            left: 16px;
-            right: 16px;
-            max-width: 440px;
-            margin: 0 auto;
-            background: #0f172a;
-            color: #ffffff;
-            padding: 14px 16px;
-            border-radius: var(--radius-lg);
-            box-shadow: var(--shadow-lg);
-            z-index: 70;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            animation: slideUp 0.25s ease-out;
+            position: fixed; bottom: 16px; left: 16px; right: 16px; max-width: 440px; margin: 0 auto;
+            background: #0f172a; color: #ffffff; padding: 14px 16px; border-radius: var(--radius-lg);
+            box-shadow: var(--shadow-lg); z-index: 70; display: flex; align-items: center;
+            justify-content: space-between; gap: 12px; animation: slideUp 0.25s ease-out;
         }
         .pwa-install-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
         .pwa-install-icon { width: 38px; height: 38px; border-radius: 10px; object-fit: cover; background: #fff; flex-shrink: 0; }
@@ -374,7 +353,6 @@
 
     <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
-    <!-- PWA Install Popup -->
     <div id="pwaInstallBanner" class="pwa-install-banner hidden" role="dialog" aria-label="Install App">
         <div class="pwa-install-left">
             <img src="icon-512.png" alt="Shivalik Order" class="pwa-install-icon">
@@ -652,7 +630,7 @@
                 <div id="orderFooter" class="summary-footer hidden">
                     <div class="totals-grid">
                         <div>
-                            <span class="total-block-label">Grand Total (Inc. 18% GST)</span>
+                            <span class="total-block-label">Grand Total (Inc. GST)</span>
                             <span id="grandTotalDisplay" class="grand-total-amount">₹0.00</span>
                         </div>
                         <div>
@@ -687,9 +665,6 @@
     </div>
 
     <script>
-        // =========================================================
-        // PWA INSTALL POPUP CONTROLLER
-        // =========================================================
         (function () {
             const banner = document.getElementById('pwaInstallBanner');
             const installBtn = document.getElementById('pwaInstallBtn');
@@ -747,8 +722,8 @@
         let CURRENT_USER = null;
         let PARTIES = [];
         let CATALOG_DATA = {};
-        let PARTY_SALESPERSON_MAP = {}; // { partyNameLower: [salespersons] }
-        let PARTY_GODOWN_MAP = {};      // { partyNameLower: [godowns] }
+        let PARTY_SALESPERSON_MAP = {};
+        let PARTY_GODOWN_MAP = {};
         let selectedPartyObj = null;
         let lastCbUpdated = "";
         let lastImUpdated = "";
@@ -763,7 +738,8 @@
             "mainunit",
             "effectivedate",
             "category",
-            "pricelistrate"
+            "pricelistrate",
+            "gstrate"
         ]);
 
         function normalizeBrand(str) {
@@ -1148,9 +1124,6 @@
                 confirmCallback = null;
             });
 
-            // =========================================================
-            // SALESPERSON & GODOWN MAPPING HELPERS (STRICTLY BY PartyName)
-            // =========================================================
             function hasUnrestrictedBrandAccess() {
                 return !CURRENT_USER ||
                     !CURRENT_USER.assignedBrand ||
@@ -1210,9 +1183,6 @@
                 return parts.join(' | ');
             }
 
-            // =========================================================
-            // AUTHENTICATION & SESSION HANDLERS (localStorage)
-            // =========================================================
             function enterApp(user) {
                 CURRENT_USER = user;
                 localStorage.setItem(SESSION_KEY, JSON.stringify(user));
@@ -1304,9 +1274,6 @@
                 return item.defaultRate || 0;
             }
 
-            // =========================================================
-            // SEARCHABLE DROPDOWNS
-            // =========================================================
             const brandDropdown = createSearchableDropdown(document.getElementById('brandSearchSelect'), {
                 placeholder: '-- Loading Brands --',
                 searchPlaceholder: 'Search brand...',
@@ -1392,7 +1359,6 @@
                     }
                     partyInfoBar.classList.remove('hidden');
 
-                    // Refresh item dropdown rates & godown-wise stock for this party
                     if (brandDropdown.getValue() && categoryDropdown.getValue()) {
                         const prevItemId = itemDropdown.getValue();
                         populateItemDropdownOptions(true);
@@ -1534,9 +1500,6 @@
                 valueInput.value = '';
             }
 
-            // =========================================================
-            // 1-CALL COMBINED SYNC (ClosingBalance + ItemMaster + Party_Mapping)
-            // =========================================================
             async function loadLiveData() {
                 syncStatusBtn.className = 'sync-pill loading';
                 syncStatusBtn.textContent = '⏳ Syncing Busy...';
@@ -1615,6 +1578,7 @@
                                     name: itemName,
                                     alias: alias,
                                     defaultRate: 0,
+                                    gstRate: 0,
                                     prices: {},
                                     godownStock: {}
                                 };
@@ -1622,7 +1586,12 @@
 
                             const itemObj = rawCatalog[brandName][groupName][itemName];
 
-                            // 1. Support columnar Price_A, Price_B, Price_C, ...
+                            const rawGst = r.GSTRate !== undefined ? r.GSTRate : (r.GstRate !== undefined ? r.GstRate : r.GST);
+                            const parsedGst = parseFloat(String(rawGst ?? '').replace('%', '').trim());
+                            if (!isNaN(parsedGst)) {
+                                itemObj.gstRate = parsedGst;
+                            }
+
                             Object.keys(r).forEach(col => {
                                 const colTrim = String(col || '').trim();
                                 const colLower = colTrim.toLowerCase();
@@ -1635,7 +1604,6 @@
                                         if (itemObj.defaultRate === 0) itemObj.defaultRate = val;
                                     }
                                 } else if (!NON_GODOWN_ITEM_COLS.has(colLower)) {
-                                    // Any other column is treated as a Godown stock column
                                     const qty = parseFloat(r[col]);
                                     itemObj.godownStock[colLower] = {
                                         label: colTrim,
@@ -1644,7 +1612,6 @@
                                 }
                             });
 
-                            // 2. Backward compatibility if row-wise Category + PriceListRate exists
                             const rowCat = (r.Category || '').trim().toUpperCase();
                             const rowPrice = parseFloat(r.PriceListRate) || 0;
                             if (rowCat && rowPrice > 0) {
@@ -1826,6 +1793,7 @@
                     category,
                     itemId,
                     itemName,
+                    gstRate: (itemOpt && itemOpt.raw) ? (Number(itemOpt.raw.gstRate) || 0) : 0,
                     qty,
                     rate: totalValue / qty,
                     value: totalValue,
@@ -1864,10 +1832,14 @@
                 }
 
                 let grandTotal = 0;
+                let gstAmount = 0;
                 let totalQty = 0;
 
                 orderTableBody.innerHTML = orderItems.map(row => {
+                    const rowGstRate = Number(row.gstRate) || 0;
+                    const rowGst = row.value * (rowGstRate / 100);
                     grandTotal += row.value;
+                    gstAmount += rowGst;
                     totalQty += row.qty;
                     return `
                         <tr>
@@ -1876,6 +1848,7 @@
                                 <div class="item-tags-row">
                                     <span class="badge badge-brand">${escapeHtml(row.brand)}</span>
                                     <span class="badge badge-cat">${escapeHtml(row.category)}</span>
+                                    <span class="badge badge-cat">GST ${rowGstRate}%</span>
                                 </div>
                                 <div style="font-weight:600; color:var(--text-primary);">${escapeHtml(row.itemName)}</div>
                             </td>
@@ -1898,11 +1871,10 @@
                     `;
                 }).join('');
 
-                const gstAmount = grandTotal * 0.18;
-                const invoiceTotal = grandTotal * 1.18;
+                const invoiceTotal = grandTotal + gstAmount;
 
                 grandTotalDisplay.textContent = formatINR(invoiceTotal);
-                summaryStatsDisplay.textContent = `${orderItems.length} ${orderItems.length === 1 ? 'Item' : 'Items'} • ${totalQty} Qty • Taxable: ${formatINR(grandTotal)} + GST (18%): ${formatINR(gstAmount)}`;
+                summaryStatsDisplay.textContent = `${orderItems.length} ${orderItems.length === 1 ? 'Item' : 'Items'} • ${totalQty} Qty • Taxable: ${formatINR(grandTotal)} + GST: ${formatINR(gstAmount)}`;
             }
 
             orderTableBody.addEventListener('click', (e) => {
@@ -1924,7 +1896,7 @@
 
             exportCsvBtn.addEventListener('click', () => {
                 if (orderItems.length === 0) return;
-                const headers = ['BookedBy', 'Party', 'ClosingBalance', 'Comment', 'Brand', 'Category', 'Item', 'Qty', 'Rate', 'Value'];
+                const headers = ['BookedBy', 'Party', 'ClosingBalance', 'Comment', 'Brand', 'Category', 'Item', 'GSTRate', 'Qty', 'Rate', 'Value'];
                 const bookedBy = CURRENT_USER ? CURRENT_USER.fullName : '';
                 const orderComment = orderCommentInput.value.trim();
                 const csvLines = [
@@ -1937,6 +1909,7 @@
                         `"${r.brand.replace(/"/g, '""')}"`,
                         `"${r.category.replace(/"/g, '""')}"`,
                         `"${r.itemName.replace(/"/g, '""')}"`,
+                        Number(r.gstRate) || 0,
                         r.qty,
                         r.rate.toFixed(2),
                         r.value.toFixed(2)
@@ -1957,8 +1930,8 @@
             submitOrderBtn.addEventListener('click', () => {
                 if (orderItems.length === 0) return;
                 const taxableTotal = orderItems.reduce((sum, r) => sum + r.value, 0);
-                const gstAmount = taxableTotal * 0.18;
-                const invoiceTotal = taxableTotal * 1.18;
+                const gstAmount = orderItems.reduce((sum, r) => sum + (r.value * ((Number(r.gstRate) || 0) / 100)), 0);
+                const invoiceTotal = taxableTotal + gstAmount;
                 const totalQty = orderItems.reduce((sum, r) => sum + r.qty, 0);
                 const toEmail = toEmailInput.value.trim();
                 const ccEmails = ccEmailInput.value.trim();
