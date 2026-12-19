@@ -278,6 +278,11 @@
         .btn-danger-outline { background: var(--danger-soft); color: var(--danger); border-color: #fecaca; }
         .btn-danger-outline:hover:not(:disabled) { background: #fee2e2; }
         .btn-danger { background: var(--danger); color: #fff; }
+        .btn-os {
+            min-height: 28px; padding: 4px 11px; font-size: 12px; font-weight: 700; border-radius: var(--radius-sm);
+            background: var(--brand-soft); color: var(--brand-primary); border: 1px solid #bfdbfe;
+        }
+        .btn-os:hover:not(:disabled) { background: #dbeafe; }
         .btn-icon-delete { background: transparent; border: none; color: var(--text-muted); padding: 8px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
         .btn-icon-delete:hover { background: var(--danger-soft); color: var(--danger); }
 
@@ -302,6 +307,7 @@
         .dispatch-box { background: #f8fafc; border-top: 1px solid var(--border-color); padding: 14px 18px; display: grid; grid-template-columns: 1fr; gap: 12px; }
         @media (min-width: 640px) { .dispatch-box { grid-template-columns: 1fr 1fr; } }
         .dispatch-box .input-control { min-height: 40px; padding: 8px 12px; font-size: 13px; }
+        .dispatch-full { grid-column: 1 / -1; }
 
         .summary-footer {
             background: var(--bg-subtle); border-top: 1px solid var(--border-color); padding: 16px 18px;
@@ -316,10 +322,27 @@
 
         .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
         .modal-card { background: #fff; border-radius: var(--radius-lg); width: 100%; max-width: 420px; box-shadow: var(--shadow-lg); overflow: visible; }
-        .modal-header { padding: 15px 18px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; }
+        .modal-card-lg { max-width: 860px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; }
+        .modal-header { padding: 15px 18px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
         .modal-title { margin: 0; font-size: 16px; font-weight: 700; }
+        .modal-sub { margin: 2px 0 0; font-size: 12px; color: var(--text-muted); font-weight: 600; }
         .modal-body { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+        .modal-body-scroll { overflow-y: auto; flex: 1; }
+        .modal-footer {
+            padding: 12px 18px; border-top: 1px solid var(--border-color); background: var(--bg-subtle);
+            display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+        }
         .modal-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 6px; }
+
+        .os-table { width: 100%; border-collapse: collapse; min-width: 640px; font-size: 13px; }
+        .os-table th, .os-table td { border: 1px solid var(--border-strong); padding: 9px 11px; text-align: left; }
+        .os-table th {
+            background: var(--brand-soft); color: var(--brand-primary); font-size: 12px; font-weight: 700;
+            white-space: nowrap; position: sticky; top: 0; z-index: 1;
+        }
+        .os-table tbody tr:nth-child(even) { background: #f8fafc; }
+        .os-table tfoot td { background: #f1f5f9; font-weight: 700; color: var(--text-primary); }
+        .os-status-box { padding: 32px 16px; text-align: center; font-size: 13px; color: var(--text-muted); font-weight: 600; }
 
         .toast-container { position: fixed; bottom: 18px; right: 18px; left: 18px; z-index: 60; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
         @media (min-width: 640px) { .toast-container { left: auto; width: 360px; } }
@@ -482,28 +505,24 @@
                 <div class="card-body">
                     <form id="orderForm" class="form-stack" novalidate>
 
-                        <div class="grid-2">
-                            <div class="field-group">
-                                <label id="brandFieldLabel" class="field-label">
-                                    <span class="step-num">1</span>
-                                    Select Brand <span class="req">*</span>
-                                </label>
-                                <div id="brandSearchSelect"></div>
-                            </div>
-
-                            <div class="field-group">
-                                <label for="orderCommentInput" class="field-label">
-                                    Order Comment / Payment Plan
-                                </label>
-                                <input type="text" id="orderCommentInput" class="input-control" placeholder="Add order note or remarks (optional)">
-                            </div>
+                        <div class="field-group">
+                            <label id="brandFieldLabel" class="field-label">
+                                <span class="step-num">1</span>
+                                Select Brand <span class="req">*</span>
+                            </label>
+                            <div id="brandSearchSelect"></div>
                         </div>
 
                         <div class="field-group">
-                            <label id="partyFieldLabel" class="field-label">
-                                <span class="step-num">2</span>
-                                Party / Dealer Name <span class="req">*</span>
-                            </label>
+                            <div class="label-row">
+                                <label id="partyFieldLabel" class="field-label">
+                                    <span class="step-num">2</span>
+                                    Party / Dealer Name <span class="req">*</span>
+                                </label>
+                                <button type="button" id="billWiseOsBtn" class="btn btn-os" disabled title="View Bill-Wise Outstanding for selected party">
+                                    Bill-Wise OS
+                                </button>
+                            </div>
 
                             <div id="partySearchSelect"></div>
 
@@ -633,6 +652,12 @@
                 </div>
 
                 <div id="dispatchBox" class="dispatch-box hidden">
+                    <div class="field-group dispatch-full">
+                        <label for="orderCommentInput" class="field-label" style="font-size:12px;">
+                            Order Comment / Payment Plan
+                        </label>
+                        <input type="text" id="orderCommentInput" class="input-control" placeholder="Add order note or remarks (optional)">
+                    </div>
                     <div class="field-group">
                         <label for="toEmailInput" class="field-label" style="font-size:12px;">
                             Party Email (To — from Busy)
@@ -667,6 +692,37 @@
                 </div>
             </section>
         </main>
+    </div>
+
+    <div id="billWiseOsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="billWiseOsTitle">
+        <div class="modal-card modal-card-lg">
+            <div class="modal-header">
+                <div>
+                    <h3 id="billWiseOsTitle" class="modal-title">Bill-Wise Outstanding</h3>
+                    <p id="billWiseOsSubtitle" class="modal-sub"></p>
+                </div>
+                <button type="button" id="billWiseOsBackBtn" class="btn btn-sm btn-outline">← Back</button>
+            </div>
+            <div class="modal-body modal-body-scroll">
+                <div id="billWiseOsStatus" class="os-status-box">Loading Bill-Wise Outstanding...</div>
+                <div id="billWiseOsTableWrap" class="table-wrap hidden">
+                    <table class="os-table">
+                        <thead>
+                            <tr>
+                                <th>PartyName</th>
+                                <th>BillDate</th>
+                                <th>VchType</th>
+                                <th>BillNo</th>
+                                <th class="text-right">PendingAmount</th>
+                                <th class="text-right">DueDays</th>
+                            </tr>
+                        </thead>
+                        <tbody id="billWiseOsTableBody"></tbody>
+                        <tfoot id="billWiseOsTableFoot"></tfoot>
+                    </table>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
@@ -1052,6 +1108,15 @@
             const orderDateBadge = document.getElementById('orderDateBadge');
             const orderCommentInput = document.getElementById('orderCommentInput');
 
+            const billWiseOsBtn = document.getElementById('billWiseOsBtn');
+            const billWiseOsModal = document.getElementById('billWiseOsModal');
+            const billWiseOsSubtitle = document.getElementById('billWiseOsSubtitle');
+            const billWiseOsStatus = document.getElementById('billWiseOsStatus');
+            const billWiseOsTableWrap = document.getElementById('billWiseOsTableWrap');
+            const billWiseOsTableBody = document.getElementById('billWiseOsTableBody');
+            const billWiseOsTableFoot = document.getElementById('billWiseOsTableFoot');
+            const billWiseOsBackBtn = document.getElementById('billWiseOsBackBtn');
+
             const partyInfoBar = document.getElementById('partyInfoBar');
             const partyBalanceText = document.getElementById('partyBalanceText');
             const partyCreditBadge = document.getElementById('partyCreditBadge');
@@ -1150,6 +1215,83 @@
                 confirmCallback = null;
             });
 
+            function closeBillWiseOsModal() {
+                billWiseOsModal.classList.add('hidden');
+            }
+
+            billWiseOsBackBtn.addEventListener('click', closeBillWiseOsModal);
+            billWiseOsModal.addEventListener('click', (e) => {
+                if (e.target === billWiseOsModal) closeBillWiseOsModal();
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && !billWiseOsModal.classList.contains('hidden')) {
+                    closeBillWiseOsModal();
+                }
+            });
+
+            async function openBillWiseOsPopup() {
+                const partyName = (selectedPartyObj && selectedPartyObj.name) || partyDropdown.getValue().trim();
+                if (!partyName) {
+                    showToast('Please select a Party first.', 'error');
+                    return;
+                }
+
+                billWiseOsSubtitle.textContent = `Party: ${partyName}`;
+                billWiseOsTableBody.innerHTML = '';
+                billWiseOsTableFoot.innerHTML = '';
+                billWiseOsTableWrap.classList.add('hidden');
+                billWiseOsStatus.textContent = '⏳ Loading Bill-Wise Outstanding...';
+                billWiseOsStatus.classList.remove('hidden');
+                billWiseOsModal.classList.remove('hidden');
+
+                try {
+                    const url = `${API_CONFIG.BASE_URL}?file=bill_wise_os&key=${encodeURIComponent(API_CONFIG.API_KEY)}`
+                              + `&party=${encodeURIComponent(partyName)}`;
+                    const res = await fetch(url);
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const json = await res.json();
+                    if (json.error) throw new Error(json.error);
+
+                    const rows = Array.isArray(json.data) ? json.data : [];
+                    if (rows.length === 0) {
+                        billWiseOsStatus.textContent = `No pending bill-wise outstanding found for "${partyName}".`;
+                        return;
+                    }
+
+                    let totalPending = 0;
+                    billWiseOsTableBody.innerHTML = rows.map(r => {
+                        const amt = parseFloat(String(r.PendingAmount || '0').replace(/,/g, '')) || 0;
+                        totalPending += amt;
+                        return `
+                            <tr>
+                                <td>${escapeHtml(r.PartyName)}</td>
+                                <td>${escapeHtml(r.BillDate)}</td>
+                                <td>${escapeHtml(r.VchType)}</td>
+                                <td>${escapeHtml(r.BillNo)}</td>
+                                <td class="text-right">${formatINR(amt)}</td>
+                                <td class="text-right">${escapeHtml(r.DueDays)}</td>
+                            </tr>
+                        `;
+                    }).join('');
+
+                    billWiseOsTableFoot.innerHTML = `
+                        <tr>
+                            <td colspan="4" class="text-right">Total Pending (${rows.length} ${rows.length === 1 ? 'Bill' : 'Bills'})</td>
+                            <td class="text-right">${formatINR(totalPending)}</td>
+                            <td></td>
+                        </tr>
+                    `;
+
+                    billWiseOsStatus.classList.add('hidden');
+                    billWiseOsTableWrap.classList.remove('hidden');
+                } catch (err) {
+                    console.error(err);
+                    billWiseOsStatus.textContent = `Failed to load Bill-Wise OS: ${err.message}`;
+                }
+            }
+
+            billWiseOsBtn.addEventListener('click', openBillWiseOsPopup);
+
             function hasUnrestrictedBrandAccess() {
                 return !CURRENT_USER ||
                     !CURRENT_USER.assignedBrand ||
@@ -1234,6 +1376,8 @@
                 loadedForUserId = "";
                 orderItems = [];
                 selectedPartyObj = null;
+                billWiseOsBtn.disabled = true;
+                closeBillWiseOsModal();
                 orderCommentInput.value = '';
                 toEmailInput.value = '';
                 partyInfoBar.classList.add('hidden');
@@ -1342,6 +1486,7 @@
                 onChange: (val, opt) => {
                     if (!opt || !opt.raw) {
                         selectedPartyObj = null;
+                        billWiseOsBtn.disabled = true;
                         partyInfoBar.classList.add('hidden');
                         partyCreditBadge.classList.add('hidden');
                         itemStockBadge.classList.add('hidden');
@@ -1349,6 +1494,7 @@
                     }
                     const party = opt.raw;
                     selectedPartyObj = party;
+                    billWiseOsBtn.disabled = false;
 
                     partyBalanceText.textContent = `${formatINR(party.closingBalance)} ${party.drCr}`;
                     partyBalanceText.style.color = party.drCr === 'Dr' ? 'var(--danger)' : 'var(--success)';
@@ -1715,6 +1861,7 @@
                         const partyOpts = buildPartyOptions(currentBrand);
                         if (userChanged) {
                             selectedPartyObj = null;
+                            billWiseOsBtn.disabled = true;
                             partyInfoBar.classList.add('hidden');
                             partyCreditBadge.classList.add('hidden');
                             toEmailInput.value = '';
