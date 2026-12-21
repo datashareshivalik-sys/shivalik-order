@@ -795,6 +795,8 @@
         };
 
         const SESSION_KEY = "busy_order_portal_user";
+        const AUTO_SYNC_MS = 6 * 60 * 1000; // 6 minutes (aligned with 5-min Rclone uploads)
+
         let CURRENT_USER = null;
         let PARTIES = [];
         let CATALOG_DATA = {};
@@ -805,6 +807,8 @@
         let lastImUpdated = "";
         let lastPsUpdated = "";
         let loadedForUserId = "";
+        let isSyncing = false;
+        let lastSyncAt = 0;
 
         const NON_GODOWN_ITEM_COLS = new Set([
             "itemname",
@@ -1374,6 +1378,7 @@
                 localStorage.removeItem(SESSION_KEY);
                 CURRENT_USER = null;
                 loadedForUserId = "";
+                lastSyncAt = 0;
                 orderItems = [];
                 selectedPartyObj = null;
                 billWiseOsBtn.disabled = true;
@@ -1444,6 +1449,44 @@
                 return item.defaultRate || 0;
             }
 
+            function renderSelectedPartyBadges(party) {
+                if (!party) return;
+                partyBalanceText.textContent = `${formatINR(party.closingBalance)} ${party.drCr}`;
+                partyBalanceText.style.color = party.drCr === 'Dr' ? 'var(--danger)' : 'var(--success)';
+                partyGroupBadge.textContent = party.group;
+
+                if (party.creditLimit > 0) {
+                    partyCreditBadge.textContent = `Credit Limit: ${formatINR(party.creditLimit)}`;
+                    partyCreditBadge.classList.remove('hidden');
+                } else {
+                    partyCreditBadge.classList.add('hidden');
+                }
+
+                if (party.brand) {
+                    partyBrandBadge.textContent = `Brand: ${party.brand}`;
+                    partyBrandBadge.classList.remove('hidden');
+                } else {
+                    partyBrandBadge.classList.add('hidden');
+                }
+
+                if (party.emailId) {
+                    partyEmailBadge.textContent = party.emailId;
+                    partyEmailBadge.classList.remove('hidden');
+                } else {
+                    partyEmailBadge.classList.add('hidden');
+                }
+
+                toEmailInput.value = party.emailId || '';
+
+                if (party.priceCategory) {
+                    partyPriceCatBadge.textContent = `Price Cat: ${party.priceCategory}`;
+                    partyPriceCatBadge.classList.remove('hidden');
+                } else {
+                    partyPriceCatBadge.classList.add('hidden');
+                }
+                partyInfoBar.classList.remove('hidden');
+            }
+
             const brandDropdown = createSearchableDropdown(document.getElementById('brandSearchSelect'), {
                 placeholder: '-- Loading Brands --',
                 searchPlaceholder: 'Search brand...',
@@ -1495,41 +1538,7 @@
                     const party = opt.raw;
                     selectedPartyObj = party;
                     billWiseOsBtn.disabled = false;
-
-                    partyBalanceText.textContent = `${formatINR(party.closingBalance)} ${party.drCr}`;
-                    partyBalanceText.style.color = party.drCr === 'Dr' ? 'var(--danger)' : 'var(--success)';
-                    partyGroupBadge.textContent = party.group;
-
-                    if (party.creditLimit > 0) {
-                        partyCreditBadge.textContent = `Credit Limit: ${formatINR(party.creditLimit)}`;
-                        partyCreditBadge.classList.remove('hidden');
-                    } else {
-                        partyCreditBadge.classList.add('hidden');
-                    }
-
-                    if (party.brand) {
-                        partyBrandBadge.textContent = `Brand: ${party.brand}`;
-                        partyBrandBadge.classList.remove('hidden');
-                    } else {
-                        partyBrandBadge.classList.add('hidden');
-                    }
-
-                    if (party.emailId) {
-                        partyEmailBadge.textContent = party.emailId;
-                        partyEmailBadge.classList.remove('hidden');
-                    } else {
-                        partyEmailBadge.classList.add('hidden');
-                    }
-
-                    toEmailInput.value = party.emailId || '';
-
-                    if (party.priceCategory) {
-                        partyPriceCatBadge.textContent = `Price Cat: ${party.priceCategory}`;
-                        partyPriceCatBadge.classList.remove('hidden');
-                    } else {
-                        partyPriceCatBadge.classList.add('hidden');
-                    }
-                    partyInfoBar.classList.remove('hidden');
+                    renderSelectedPartyBadges(party);
 
                     if (brandDropdown.getValue() && categoryDropdown.getValue()) {
                         const prevItemId = itemDropdown.getValue();
@@ -1673,6 +1682,9 @@
             }
 
             async function loadLiveData() {
+                if (isSyncing || !CURRENT_USER) return;
+                isSyncing = true;
+
                 syncStatusBtn.className = 'sync-pill loading';
                 syncStatusBtn.textContent = '⏳ Syncing Busy...';
 
@@ -1875,6 +1887,28 @@
                                 : '-- No mapped parties --'
                         );
 
+                        // Refresh selected party's closing balance & badges if party data updated
+                        if (!userChanged && selectedPartyObj) {
+                            const updatedPartyOpt = partyDropdown.getSelectedOption();
+                            if (updatedPartyOpt && updatedPartyOpt.raw) {
+                                selectedPartyObj = updatedPartyOpt.raw;
+                                renderSelectedPartyBadges(selectedPartyObj);
+                            }
+                        }
+
+                        // Refresh item stock & rates in background if Brand + Category are already selected
+                        if (!userChanged && currentBrand && categoryDropdown.getValue()) {
+                            populateItemDropdownOptions(true);
+                            const currentItemOpt = itemDropdown.getSelectedOption();
+                            if (currentItemOpt && currentItemOpt.raw) {
+                                const stockText = getItemGodownBreakdownText(currentItemOpt.raw);
+                                if (stockText) {
+                                    itemStockBadge.textContent = stockText;
+                                    itemStockBadge.classList.remove('hidden');
+                                }
+                            }
+                        }
+
                         if ((isFirstLoad || userChanged) && brandOptions.length === 1) {
                             brandDropdown.setValue(brandOptions[0].value, true);
                         }
@@ -1895,10 +1929,31 @@
                         partyDropdown.setDisabled(true, 'Sync failed — click Retry above');
                     }
                     showToast(`Sync error: ${err.message}`, 'error');
+                } finally {
+                    isSyncing = false;
+                    lastSyncAt = Date.now();
                 }
             }
 
             syncStatusBtn.addEventListener('click', loadLiveData);
+
+            // Smart Auto-Sync: runs every 6 minutes only while app is visible on screen
+            setInterval(() => {
+                if (CURRENT_USER && document.visibilityState === 'visible' && !isSyncing) {
+                    if (Date.now() - lastSyncAt >= AUTO_SYNC_MS) {
+                        loadLiveData();
+                    }
+                }
+            }, 60 * 1000);
+
+            // Instant sync when salesperson returns to the app after 6+ minutes away
+            document.addEventListener('visibilitychange', () => {
+                if (CURRENT_USER && document.visibilityState === 'visible' && !isSyncing) {
+                    if (Date.now() - lastSyncAt >= AUTO_SYNC_MS) {
+                        loadLiveData();
+                    }
+                }
+            });
 
             function recalculateValue() {
                 const qty = parseInt(quantityInput.value, 10) || 0;
