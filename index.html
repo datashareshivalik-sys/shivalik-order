@@ -2582,6 +2582,11 @@
 
                             if (result.emailError) {
                                 showToast(`Order ${savedOrderId} saved, but email failed: ${result.emailError}`, 'error');
+                            } else if (result.partyEmailSent === false) {
+                                showToast(
+                                    `Order ${savedOrderId} saved to Google Sheet, but Email not sent to the Party.`,
+                                    'info'
+                                );
                             } else {
                                 showToast(
                                     `Order ${savedOrderId} saved to Google Sheet${result.emailSent ? ' & emailed!' : '!'}`,
