@@ -127,7 +127,11 @@
             white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
         }
         .date-pill { color: var(--text-secondary); background: var(--bg-subtle); border: 1px solid var(--border-color); }
-        .user-pill { color: #1e3a8a; background: var(--brand-soft); border: 1px solid #bfdbfe; }
+        .user-pill {
+            color: #1e3a8a; background: var(--brand-soft); border: 1px solid #bfdbfe;
+            cursor: pointer; user-select: none; transition: background 0.15s, border-color 0.15s;
+        }
+        .user-pill:hover { background: #dbeafe; border-color: #93c5fd; }
         .logout-btn {
             font-size: 12px; font-weight: 600; padding: 6px 11px; border-radius: 999px;
             border: 1px solid #fecaca; background: var(--danger-soft); color: var(--danger); cursor: pointer;
@@ -136,6 +140,55 @@
         .sync-pill { cursor: pointer; border: 1px solid #a7f3d0; background: var(--success-soft); color: var(--success); }
         .sync-pill.loading { border-color: #fde68a; background: var(--warning-soft); color: var(--warning); }
         .sync-pill.error { border-color: #fecaca; background: var(--danger-soft); color: var(--danger); }
+
+        /* User Pill Dropdown & Reset Password Modal */
+        .user-menu-dropdown {
+            position: fixed;
+            z-index: 48;
+            background: var(--bg-card);
+            border: 1px solid var(--border-strong);
+            border-radius: var(--radius-md);
+            box-shadow: var(--shadow-lg);
+            padding: 6px;
+            min-width: 185px;
+        }
+        .user-menu-item {
+            width: 100%;
+            border: none;
+            background: transparent;
+            padding: 9px 12px;
+            text-align: left;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-primary);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .user-menu-item:hover { background: var(--brand-soft); color: var(--brand-primary); }
+
+        .pwd-forced-note {
+            padding: 10px 12px;
+            border-radius: var(--radius-sm);
+            background: var(--warning-soft);
+            border: 1px solid #fde68a;
+            color: var(--warning);
+            font-size: 12.5px;
+            font-weight: 600;
+        }
+        .pwd-close-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            font-size: 22px;
+            line-height: 1;
+            cursor: pointer;
+            padding: 2px 6px;
+            border-radius: 6px;
+        }
+        .pwd-close-btn:hover { background: var(--bg-subtle); color: var(--text-primary); }
 
         .container { width: 100%; max-width: 920px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 18px; flex: 1; }
         .card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
@@ -479,7 +532,7 @@
                     </div>
                 </div>
                 <div class="header-right">
-                    <span id="loggedInUserBadge" class="user-pill">User</span>
+                    <button type="button" id="loggedInUserBadge" class="user-pill" title="Click for account options">User</button>
                     <button type="button" id="syncStatusBtn" class="sync-pill loading" title="Click to refresh live Busy data">
                         ⏳ Syncing...
                     </button>
@@ -692,6 +745,54 @@
                 </div>
             </section>
         </main>
+    </div>
+
+    <div id="userMenuDropdown" class="user-menu-dropdown hidden" role="menu">
+        <button type="button" id="openResetPwdBtn" class="user-menu-item" role="menuitem">
+            🔑 Reset Password
+        </button>
+    </div>
+
+    <div id="resetPwdModal" class="modal-backdrop hidden" style="z-index:55;" role="dialog" aria-modal="true" aria-labelledby="resetPwdTitle">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="resetPwdTitle" class="modal-title">Reset Password</h3>
+                <button type="button" id="closeResetPwdX" class="pwd-close-btn" aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="resetPwdForcedNote" class="pwd-forced-note hidden">
+                    First-time login: please set a new password to continue using the portal.
+                </div>
+                <div id="resetPwdError" class="login-error hidden"></div>
+                <form id="resetPwdForm" class="form-stack">
+                    <div class="field-group">
+                        <label for="curPwdInput" class="field-label">Current Password <span class="req">*</span></label>
+                        <div class="password-wrap">
+                            <input type="password" id="curPwdInput" class="input-control" required autocomplete="current-password" placeholder="Enter current password">
+                            <button type="button" class="toggle-pwd-btn" data-toggle-target="curPwdInput">Show</button>
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label for="newPwdInput" class="field-label">New Password <span class="req">*</span></label>
+                        <div class="password-wrap">
+                            <input type="password" id="newPwdInput" class="input-control" required minlength="4" autocomplete="new-password" placeholder="Minimum 4 characters">
+                            <button type="button" class="toggle-pwd-btn" data-toggle-target="newPwdInput">Show</button>
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label for="confirmPwdInput" class="field-label">Confirm New Password <span class="req">*</span></label>
+                        <div class="password-wrap">
+                            <input type="password" id="confirmPwdInput" class="input-control" required minlength="4" autocomplete="new-password" placeholder="Re-enter new password">
+                            <button type="button" class="toggle-pwd-btn" data-toggle-target="confirmPwdInput">Show</button>
+                        </div>
+                    </div>
+                    <div class="modal-actions">
+                        <button type="button" id="cancelResetPwdBtn" class="btn btn-sm btn-outline">Cancel</button>
+                        <button type="submit" id="saveResetPwdBtn" class="btn btn-sm btn-success">Update Password</button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </div>
 
     <div id="billWiseOsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="billWiseOsTitle">
@@ -1095,6 +1196,7 @@
             let currentUnitRate = 0;
             let isCustomPrice = false;
             let confirmCallback = null;
+            let isForcedPwdReset = false;
 
             const loginScreen = document.getElementById('loginScreen');
             const mainAppWrapper = document.getElementById('mainAppWrapper');
@@ -1106,6 +1208,20 @@
             const loginErrorBox = document.getElementById('loginErrorBox');
             const loggedInUserBadge = document.getElementById('loggedInUserBadge');
             const logoutBtn = document.getElementById('logoutBtn');
+
+            const userMenuDropdown = document.getElementById('userMenuDropdown');
+            const openResetPwdBtn = document.getElementById('openResetPwdBtn');
+            const resetPwdModal = document.getElementById('resetPwdModal');
+            const resetPwdTitle = document.getElementById('resetPwdTitle');
+            const closeResetPwdX = document.getElementById('closeResetPwdX');
+            const resetPwdForcedNote = document.getElementById('resetPwdForcedNote');
+            const resetPwdError = document.getElementById('resetPwdError');
+            const resetPwdForm = document.getElementById('resetPwdForm');
+            const curPwdInput = document.getElementById('curPwdInput');
+            const newPwdInput = document.getElementById('newPwdInput');
+            const confirmPwdInput = document.getElementById('confirmPwdInput');
+            const cancelResetPwdBtn = document.getElementById('cancelResetPwdBtn');
+            const saveResetPwdBtn = document.getElementById('saveResetPwdBtn');
 
             const syncStatusBtn = document.getElementById('syncStatusBtn');
             const catalogMetaText = document.getElementById('catalogMetaText');
@@ -1219,6 +1335,181 @@
                 confirmCallback = null;
             });
 
+            /* === User Pill Dropdown & Reset Password Modal Logic === */
+            function closeUserMenu() {
+                userMenuDropdown.classList.add('hidden');
+            }
+
+            function resetModalPwdVisibility() {
+                [curPwdInput, newPwdInput, confirmPwdInput].forEach(inp => {
+                    inp.type = 'password';
+                });
+                resetPwdModal.querySelectorAll('[data-toggle-target]').forEach(btn => {
+                    btn.textContent = 'Show';
+                });
+            }
+
+            function openResetPasswordModal(forced = false) {
+                isForcedPwdReset = !!forced;
+                closeUserMenu();
+                resetPwdForm.reset();
+                resetModalPwdVisibility();
+                resetPwdError.textContent = '';
+                resetPwdError.classList.add('hidden');
+
+                resetPwdTitle.textContent = isForcedPwdReset ? 'Set New Password' : 'Reset Password';
+                resetPwdForcedNote.classList.toggle('hidden', !isForcedPwdReset);
+                closeResetPwdX.classList.toggle('hidden', isForcedPwdReset);
+                cancelResetPwdBtn.textContent = isForcedPwdReset ? 'Logout' : 'Cancel';
+
+                resetPwdModal.classList.remove('hidden');
+                setTimeout(() => curPwdInput.focus(), 20);
+            }
+
+            function closeResetPasswordModal(forceClose = false) {
+                if (isForcedPwdReset && !forceClose) return;
+                resetPwdModal.classList.add('hidden');
+                resetPwdForm.reset();
+                resetModalPwdVisibility();
+                resetPwdError.classList.add('hidden');
+            }
+
+            resetPwdModal.querySelectorAll('[data-toggle-target]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const target = document.getElementById(btn.dataset.toggleTarget);
+                    if (!target) return;
+                    const isPwd = target.type === 'password';
+                    target.type = isPwd ? 'text' : 'password';
+                    btn.textContent = isPwd ? 'Hide' : 'Show';
+                });
+            });
+
+            loggedInUserBadge.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const isHidden = userMenuDropdown.classList.contains('hidden');
+                if (!isHidden) {
+                    closeUserMenu();
+                    return;
+                }
+                const rect = loggedInUserBadge.getBoundingClientRect();
+                userMenuDropdown.classList.remove('hidden');
+                const menuW = userMenuDropdown.offsetWidth || 185;
+                const leftPos = Math.max(12, Math.min(rect.left, window.innerWidth - menuW - 12));
+                userMenuDropdown.style.top = (rect.bottom + 6) + 'px';
+                userMenuDropdown.style.left = leftPos + 'px';
+            });
+
+            document.addEventListener('click', (e) => {
+                if (!userMenuDropdown.classList.contains('hidden') &&
+                    !userMenuDropdown.contains(e.target) &&
+                    e.target !== loggedInUserBadge) {
+                    closeUserMenu();
+                }
+            });
+
+            openResetPwdBtn.addEventListener('click', () => {
+                openResetPasswordModal(false);
+            });
+
+            closeResetPwdX.addEventListener('click', () => closeResetPasswordModal(false));
+
+            cancelResetPwdBtn.addEventListener('click', () => {
+                if (isForcedPwdReset) {
+                    logoutBtn.click();
+                } else {
+                    closeResetPasswordModal(false);
+                }
+            });
+
+            resetPwdModal.addEventListener('click', (e) => {
+                if (e.target === resetPwdModal && !isForcedPwdReset) {
+                    closeResetPasswordModal(false);
+                }
+            });
+
+            resetPwdForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                resetPwdError.classList.add('hidden');
+                resetPwdError.textContent = '';
+
+                const currentPassword = curPwdInput.value.trim();
+                const newPassword = newPwdInput.value.trim();
+                const confirmPassword = confirmPwdInput.value.trim();
+
+                if (!currentPassword || !newPassword || !confirmPassword) {
+                    resetPwdError.textContent = 'Please fill in all password fields.';
+                    resetPwdError.classList.remove('hidden');
+                    return;
+                }
+                if (newPassword.length < 4) {
+                    resetPwdError.textContent = 'New password must be at least 4 characters.';
+                    resetPwdError.classList.remove('hidden');
+                    return;
+                }
+                if (/^[=+\-]/.test(newPassword)) {
+                    resetPwdError.textContent = 'Password cannot start with =, +, or -.';
+                    resetPwdError.classList.remove('hidden');
+                    return;
+                }
+                if (newPassword !== confirmPassword) {
+                    resetPwdError.textContent = 'New password and Confirm password do not match.';
+                    resetPwdError.classList.remove('hidden');
+                    return;
+                }
+                if (newPassword === currentPassword) {
+                    resetPwdError.textContent = 'New password must be different from current password.';
+                    resetPwdError.classList.remove('hidden');
+                    return;
+                }
+                if (!CURRENT_USER || !CURRENT_USER.userId) {
+                    resetPwdError.textContent = 'Session expired. Please sign in again.';
+                    resetPwdError.classList.remove('hidden');
+                    return;
+                }
+
+                saveResetPwdBtn.disabled = true;
+                saveResetPwdBtn.textContent = '⏳ Updating...';
+
+                try {
+                    const res = await fetch(API_CONFIG.BASE_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({
+                            action: 'change_password',
+                            key: API_CONFIG.API_KEY,
+                            userId: CURRENT_USER.userId,
+                            currentPassword,
+                            newPassword
+                        })
+                    });
+
+                    const result = await res.json();
+
+                    if (result.code === 'USER_INACTIVE') {
+                        localStorage.removeItem(SESSION_KEY);
+                        alert(result.error || 'Your account has been deactivated by admin.');
+                        window.location.reload();
+                        return;
+                    }
+
+                    if (result.status !== 'success' || result.error) {
+                        throw new Error(result.error || 'Could not update password.');
+                    }
+
+                    CURRENT_USER.forcePasswordReset = false;
+                    localStorage.setItem(SESSION_KEY, JSON.stringify(CURRENT_USER));
+                    isForcedPwdReset = false;
+                    closeResetPasswordModal(true);
+                    showToast(result.message || 'Password updated successfully!', 'success');
+                } catch (err) {
+                    resetPwdError.textContent = err.message;
+                    resetPwdError.classList.remove('hidden');
+                } finally {
+                    saveResetPwdBtn.disabled = false;
+                    saveResetPwdBtn.textContent = 'Update Password';
+                }
+            });
+
             function closeBillWiseOsModal() {
                 billWiseOsModal.classList.add('hidden');
             }
@@ -1228,8 +1519,15 @@
                 if (e.target === billWiseOsModal) closeBillWiseOsModal();
             });
             document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && !billWiseOsModal.classList.contains('hidden')) {
-                    closeBillWiseOsModal();
+                if (e.key === 'Escape') {
+                    closeUserMenu();
+                    if (!resetPwdModal.classList.contains('hidden') && !isForcedPwdReset) {
+                        closeResetPasswordModal(false);
+                        return;
+                    }
+                    if (!billWiseOsModal.classList.contains('hidden')) {
+                        closeBillWiseOsModal();
+                    }
                 }
             });
 
@@ -1359,13 +1657,17 @@
                 CURRENT_USER = user;
                 localStorage.setItem(SESSION_KEY, JSON.stringify(user));
 
-                loggedInUserBadge.textContent = `👤 ${user.fullName}`;
+                loggedInUserBadge.textContent = `👤 ${user.fullName} ▾`;
                 ccEmailInput.value = (user.defaultCc || '').trim();
                 orderDateBadge.textContent = getTodayFormatted();
 
                 loginScreen.classList.add('hidden');
                 mainAppWrapper.classList.remove('hidden');
                 loadLiveData();
+
+                if (user && user.forcePasswordReset) {
+                    openResetPasswordModal(true);
+                }
             }
 
             togglePwdBtn.addEventListener('click', () => {
@@ -1377,6 +1679,9 @@
             logoutBtn.addEventListener('click', () => {
                 localStorage.removeItem(SESSION_KEY);
                 CURRENT_USER = null;
+                isForcedPwdReset = false;
+                closeUserMenu();
+                closeResetPasswordModal(true);
                 loadedForUserId = "";
                 lastSyncAt = 0;
                 orderItems = [];
@@ -2255,6 +2560,16 @@
                                 localStorage.removeItem(SESSION_KEY);
                                 alert(result.error || 'Your account has been deactivated by admin.');
                                 window.location.reload();
+                                return;
+                            }
+
+                            if (result.code === 'PASSWORD_RESET_REQUIRED') {
+                                if (CURRENT_USER) {
+                                    CURRENT_USER.forcePasswordReset = true;
+                                    localStorage.setItem(SESSION_KEY, JSON.stringify(CURRENT_USER));
+                                }
+                                showToast(result.error || 'Please reset your password before submitting orders.', 'error');
+                                openResetPasswordModal(true);
                                 return;
                             }
 
