@@ -2006,11 +2006,49 @@
                     const url = `${API_CONFIG.BASE_URL}?file=portal_data&key=${encodeURIComponent(API_CONFIG.API_KEY)}`
                               + `&cbUpdated=${encodeURIComponent(lastCbUpdated)}`
                               + `&imUpdated=${encodeURIComponent(lastImUpdated)}`
-                              + `&psUpdated=${encodeURIComponent(lastPsUpdated)}`;
+                              + `&psUpdated=${encodeURIComponent(lastPsUpdated)}`
+                              + `&userId=${encodeURIComponent(currentUid)}`;
                     const res = await fetch(url);
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     const json = await res.json();
                     if (json.error) throw new Error(json.error);
+
+                    let userProfileChanged = false;
+                    if (json.user_profile) {
+                        if (json.user_profile.active === false || json.user_profile.code === 'USER_INACTIVE') {
+                            localStorage.removeItem(SESSION_KEY);
+                            alert(json.user_profile.error || 'Your account has been deactivated by admin.');
+                            logoutBtn.click();
+                            return;
+                        }
+                        if (json.user_profile.user) {
+                            const prevUser = CURRENT_USER || {};
+                            const freshUser = json.user_profile.user;
+
+                            if (
+                                (prevUser.assignedBrand || '') !== (freshUser.assignedBrand || '') ||
+                                (prevUser.fullName || '') !== (freshUser.fullName || '')
+                            ) {
+                                userProfileChanged = true;
+                            }
+
+                            const prevDefaultCc = (prevUser.defaultCc || '').trim();
+                            const newDefaultCc = (freshUser.defaultCc || '').trim();
+                            if (prevDefaultCc !== newDefaultCc) {
+                                if (!ccEmailInput.value.trim() || ccEmailInput.value.trim() === prevDefaultCc) {
+                                    ccEmailInput.value = newDefaultCc;
+                                }
+                            }
+
+                            CURRENT_USER = freshUser;
+                            localStorage.setItem(SESSION_KEY, JSON.stringify(freshUser));
+                            loggedInUserBadge.textContent = `👤 ${freshUser.fullName} ▾`;
+
+                            if (freshUser.forcePasswordReset && resetPwdModal.classList.contains('hidden')) {
+                                openResetPasswordModal(true);
+                            }
+                        }
+                    }
 
                     const partyRes = json.closing_balance || {};
                     const itemRes = json.item_master || {};
@@ -2156,7 +2194,7 @@
                         PARTY_GODOWN_MAP = gdMap;
                     }
 
-                    if (isFirstLoad || userChanged || !itemRes.unchanged || !partyRes.unchanged || !psRes.unchanged) {
+                    if (isFirstLoad || userChanged || userProfileChanged || !itemRes.unchanged || !partyRes.unchanged || !psRes.unchanged) {
                         let brandKeys = Object.keys(CATALOG_DATA);
                         const allowedBrands = getAllowedBrandsList();
                         if (allowedBrands.length > 0) {
@@ -2166,6 +2204,7 @@
                         let totalItems = 0;
                         brandKeys.forEach(b => Object.values(CATALOG_DATA[b]).forEach(arr => totalItems += arr.length));
 
+                        const prevBrand = brandDropdown.getValue();
                         const brandOptions = brandKeys.map(b => ({ value: b, label: b }));
                         if (userChanged) brandDropdown.setValue('', false);
                         brandDropdown.setOptions(brandOptions, !isFirstLoad && !userChanged);
@@ -2173,6 +2212,13 @@
                             brandOptions.length === 0,
                             brandOptions.length ? '-- Select Brand --' : '-- No Brands Found --'
                         );
+
+                        if (prevBrand && !brandDropdown.getValue()) {
+                            categoryDropdown.setValue('', false);
+                            categoryDropdown.setOptions([]);
+                            categoryDropdown.setDisabled(true, '-- Select Brand First --');
+                            resetItemSelection('-- Select Category First --');
+                        }
 
                         const currentBrand = brandDropdown.getValue();
                         const partyOpts = buildPartyOptions(currentBrand);
@@ -2192,12 +2238,18 @@
                                 : '-- No mapped parties --'
                         );
 
-                        // Refresh selected party's closing balance & badges if party data updated
+                        // Refresh selected party's closing balance & badges (or clear if party was unmapped)
                         if (!userChanged && selectedPartyObj) {
                             const updatedPartyOpt = partyDropdown.getSelectedOption();
                             if (updatedPartyOpt && updatedPartyOpt.raw) {
                                 selectedPartyObj = updatedPartyOpt.raw;
                                 renderSelectedPartyBadges(selectedPartyObj);
+                            } else if (orderItems.length === 0) {
+                                selectedPartyObj = null;
+                                billWiseOsBtn.disabled = true;
+                                partyInfoBar.classList.add('hidden');
+                                partyCreditBadge.classList.add('hidden');
+                                toEmailInput.value = '';
                             }
                         }
 
@@ -2214,7 +2266,7 @@
                             }
                         }
 
-                        if ((isFirstLoad || userChanged) && brandOptions.length === 1) {
+                        if ((isFirstLoad || userChanged || (userProfileChanged && !brandDropdown.getValue())) && brandOptions.length === 1) {
                             brandDropdown.setValue(brandOptions[0].value, true);
                         }
 
