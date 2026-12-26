@@ -1986,7 +1986,7 @@
                 valueInput.value = '';
             }
 
-            async function loadLiveData() {
+            async function loadLiveData(isManual = false) {
                 if (isSyncing || !CURRENT_USER) return;
                 isSyncing = true;
 
@@ -2007,7 +2007,8 @@
                               + `&cbUpdated=${encodeURIComponent(lastCbUpdated)}`
                               + `&imUpdated=${encodeURIComponent(lastImUpdated)}`
                               + `&psUpdated=${encodeURIComponent(lastPsUpdated)}`
-                              + `&userId=${encodeURIComponent(currentUid)}`;
+                              + `&userId=${encodeURIComponent(currentUid)}`
+                              + (isManual ? `&force=1` : ``);
                     const res = await fetch(url);
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     const json = await res.json();
@@ -2292,7 +2293,7 @@
                 }
             }
 
-            syncStatusBtn.addEventListener('click', loadLiveData);
+            syncStatusBtn.addEventListener('click', () => loadLiveData(true));
 
             // Smart Auto-Sync: runs every 6 minutes only while app is visible on screen
             setInterval(() => {
