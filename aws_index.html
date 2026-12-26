@@ -1549,7 +1549,7 @@
                 try {
                     const url = `${API_CONFIG.BASE_URL}?file=bill_wise_os&key=${encodeURIComponent(API_CONFIG.API_KEY)}`
                               + `&party=${encodeURIComponent(partyName)}`;
-                    const res = await fetch(url);
+                    const res = await fetch(url, { cache: 'no-store' });
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     const json = await res.json();
                     if (json.error) throw new Error(json.error);
@@ -2008,8 +2008,8 @@
                               + `&imUpdated=${encodeURIComponent(lastImUpdated)}`
                               + `&psUpdated=${encodeURIComponent(lastPsUpdated)}`
                               + `&userId=${encodeURIComponent(currentUid)}`
-                              + (isManual ? `&force=1` : ``);
-                    const res = await fetch(url);
+                              + (isManual ? `&force=1&_t=${Date.now()}` : ``);
+                    const res = await fetch(url, { cache: 'no-store' });
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     const json = await res.json();
                     if (json.error) throw new Error(json.error);
